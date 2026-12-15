@@ -1,0 +1,27 @@
+# Secretos: NUNCA al repo
+.env
+*.key
+connect-personal-api-key
+*token*.json
+
+# Datos personales de Garmin
+data/
+*.fit
+*.zip
+*.sqlite
+*.db
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# macOS
+.DS_Store
+
+# Logs
+*.log
+logs/
