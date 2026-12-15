@@ -6,6 +6,11 @@ A **self-hosted** MCP server that gives Claude (web, desktop and mobile) **read-
 
 > Stop sending screenshots of your workouts to Claude. Ask *"How did yesterday's run go?"* and let it read the real data: laps, intervals, time in HR zones, running dynamics, sleep and HRV.
 
+<p align="center">
+  <img src="docs/images/example-analysis.png" alt="Claude analyzing a run/walk interval session using garmin-mcp: interval structure, every run block, running dynamics, training load and a misconfigured HR zone target" width="600">
+</p>
+<p align="center"><em>Claude on the web, analyzing a run/walk session with <code>list_activities</code> + <code>get_activity</code>. It even caught a misconfigured HR target.</em></p>
+
 ## ⚠️ Before you start
 
 - **Personal use only.** The Personal API is meant for individuals accessing *their own* data. Everyone using this repo must create **their own key** and run **their own server**. Do not expose your data to third parties or run this as a service for other people; that requires Garmin's approval.
