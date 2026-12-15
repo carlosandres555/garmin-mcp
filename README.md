@@ -1,46 +1,51 @@
 # garmin-mcp
 
-Servidor MCP **self-hosted** que le da a Claude (web, escritorio y móvil) acceso de **solo lectura** a **tus propios** datos de Garmin Connect, usando la [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api).
+[![tests](https://github.com/carlosandres555/garmin-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/carlosandres555/garmin-mcp/actions/workflows/tests.yml)
 
-> Deja de mandarle capturas de pantalla de tus entrenamientos a Claude: pregúntale *"¿cómo salió mi trote de ayer?"* y que lea los datos directamente.
+A **self-hosted** MCP server that gives Claude (web, desktop and mobile) **read-only** access to **your own** Garmin Connect data through the official [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api).
 
-## ⚠️ Antes de empezar
+> Stop sending screenshots of your workouts to Claude. Ask *"How did yesterday's run go?"* and let it read the real data: laps, intervals, time in HR zones, running dynamics, sleep and HRV.
 
-- **Es para uso personal.** La Personal API está pensada para que cada usuario acceda a *sus propios* datos. Cada persona que use este repo debe crear **su propia clave** y correr **su propio servidor**. No expongas tus datos a terceros ni montes un servicio para otras personas: eso requiere aprobación de Garmin.
-- **Lee los términos** que Garmin muestra al crear la clave.
-- **Solo lectura.** La clave personal no puede enviar entrenamientos ni rutas al reloj.
-- Este proyecto no está afiliado a Garmin ni a Anthropic.
+## ⚠️ Before you start
 
-## Qué expone
+- **Personal use only.** The Personal API is meant for individuals accessing *their own* data. Everyone using this repo must create **their own key** and run **their own server**. Do not expose your data to third parties or run this as a service for other people; that requires Garmin's approval.
+- **Read the terms** Garmin shows when you create your key.
+- **Read-only.** A personal key cannot push workouts or courses to your watch; those APIs are business-tier only.
+- This project is not affiliated with Garmin or Anthropic.
 
-| Tool | Qué devuelve |
+## Tools
+
+| Tool | Returns |
 |---|---|
-| `list_activities` | Actividades en un rango de fechas: id, tipo, distancia, duración, ritmo, FC media/máx |
-| `get_activity` | Detalle completo de una actividad (+ workouts asociados) |
-| `get_activity_streams` | Series temporales del archivo FIT original (FC, ritmo, cadencia, altitud, potencia), submuestreadas |
-| `get_sleep` | Sueño por noche |
-| `get_hrv` | HRV nocturna |
-| `get_daily_summary` | FC en reposo, pasos, estrés, Body Battery |
-| `get_user_zones` | Zonas de FC configuradas |
+| `list_activities` | Activities in a date range: id, type, distance, duration, pace, avg/max HR, time in HR zones |
+| `get_activity` | Full session analysis: summary (pace, HR, cadence, power, running dynamics, training effect), interval summary, every lap with its workout step, time in each HR zone, planned workout |
+| `get_activity_streams` | Time series from the original FIT file (HR, pace, cadence, altitude, power), downsampled |
+| `get_sleep` | Sleep per night |
+| `get_hrv` | Overnight HRV |
+| `get_daily_summary` | Resting HR, steps, stress, Body Battery, respiration |
+| `get_user_zones` | Configured HR zones and calculation method |
 
-## Arquitectura
+GPS coordinates, your name and profile picture are stripped before anything is sent to Claude.
+
+## Architecture
 
 ```
-Claude (web/móvil) ──HTTPS + Bearer──► Tailscale Funnel ──► 127.0.0.1:8765/mcp
-                                                                   │
-                                                    Servidor MCP (Python, streamable-http)
-                                                                   │
-                                       Token manager (24 h, se renueva solo) ──► Garmin Personal API
+Claude (web/mobile) ──HTTPS + Bearer──► Tailscale Funnel ──► 127.0.0.1:8765/mcp
+                                                                    │
+                                                     MCP server (Python, streamable-http)
+                                                                    │
+                                     Token manager (24 h, auto-renewed) ──► Garmin Personal API
 ```
 
-- El servidor solo escucha en `127.0.0.1`: el único acceso externo es el túnel.
-- Cada request necesita `Authorization: Bearer <MCP_BEARER_TOKEN>` (comparación en tiempo constante). Sin él: `401`.
-- Rate limiting por IP real (último valor de `X-Forwarded-For`, que agrega el túnel).
-- El access token de Garmin dura 24 h y no hay refresh token: el servidor lo renueva desde la clave cuando le queda menos de 1 h, y reintenta una vez si Garmin responde `401`.
+- The server only listens on `127.0.0.1`; the tunnel is the only way in.
+- Every request needs `Authorization: Bearer <MCP_BEARER_TOKEN>`, compared in constant time. Without it the server returns `401`.
+- Requests whose `Host` header is not your tunnel hostname are rejected with `421` (DNS-rebinding protection).
+- Per-IP rate limiting uses the last `X-Forwarded-For` value, which the tunnel appends and clients cannot forge.
+- Garmin access tokens last 24 h and there are no refresh tokens. The server re-exchanges your key when less than 1 h is left, and retries once if Garmin returns `401`.
 
-## Instalación
+## Setup
 
-Requisitos: Python 3.12+, una cuenta de Garmin Connect, un equipo encendido 24/7 (probado en macOS).
+Requirements: Python 3.12+, a Garmin Connect account, a machine that stays on (tested on a Mac mini).
 
 ```bash
 git clone https://github.com/carlosandres555/garmin-mcp.git
@@ -49,66 +54,71 @@ python3 -m venv .venv
 .venv/bin/pip install -e .
 ```
 
-### 1. Clave de Garmin
+### 1. Garmin API key
 
-1. Entra a [Garmin Connect → Personal API Key](https://connect.garmin.com/app/settings/personalApiToken), crea una clave (recomendado: 1 año) y **cópiala** (solo se muestra una vez).
-2. Guárdala en un archivo fuera del repo, **sin pegarla en ningún chat ni comando**:
+1. Go to [Garmin Connect → Personal API Key](https://connect.garmin.com/app/settings/personalApiToken), create a key (1 year recommended) and **copy it**. It is shown only once.
+2. Save it to a file outside the repo, **without pasting it into any chat or command line**:
 
    ```bash
    mkdir -p ~/.config/garmin
-   pbpaste > ~/.config/garmin/connect-personal-api-key   # macOS; en Linux usa tu editor
+   # copy the key to your clipboard first, then:
+   pbpaste > ~/.config/garmin/connect-personal-api-key    # macOS; on Linux use your editor
    chmod 600 ~/.config/garmin/connect-personal-api-key
    ```
 
-### 2. Configuración
+### 2. Configuration
 
 ```bash
 cp .env.example .env && chmod 600 .env
-python3 -c "import secrets; print(secrets.token_urlsafe(32))"   # pégalo en MCP_BEARER_TOKEN
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"   # paste into MCP_BEARER_TOKEN
 ```
 
-### 3. Probar que Garmin responde
+### 3. Check that Garmin responds
 
 ```bash
 .venv/bin/python scripts/probe.py
 ```
 
-Imprime solo la estructura de los datos. Las respuestas completas quedan en `data/probe/`, que está en `.gitignore`.
+The script prints only the structure of the data. Full responses are saved to `data/probe/`, which is git-ignored.
 
-### 4. Correr el servidor
+### 4. Run the server
 
 ```bash
 .venv/bin/garmin-mcp
 curl -s localhost:8765/health      # {"status":"ok"}
 ```
 
-Probar desde Claude Code en local:
+To try it locally from Claude Code:
 
 ```bash
 claude mcp add --transport http garmin http://127.0.0.1:8765/mcp \
   --header "Authorization: Bearer $(grep MCP_BEARER_TOKEN .env | cut -d= -f2)"
 ```
 
-### 5. Exponerlo y conectarlo a Claude
+### 5. Expose it and connect Claude
 
-Ver [docs/deploy.md](docs/deploy.md): Tailscale Funnel (gratis, sin dominio) o Cloudflare Tunnel, `launchd` y registro como conector personalizado en Claude (URL `https://<tu-hostname>/mcp` y header `Authorization: Bearer ...`).
+See [docs/deploy.md](docs/deploy.md). It covers:
 
-## Seguridad
+- Tailscale Funnel: free, no domain needed. Cloudflare Tunnel works too.
+- Auto-start with `launchd`.
+- Adding a custom connector in Claude with URL `https://<your-hostname>/mcp` and your bearer token as the API key.
 
-- Nunca subas `.env`, la clave, `data/` ni archivos `.fit`/`.zip`: el `.gitignore` ya los excluye. Revisa `git status` antes de cada commit.
-- Los logs no incluyen tokens, claves ni contenido de respuestas.
-- Si sospechas que el bearer token se filtró: genera uno nuevo, actualiza `.env` y el conector en Claude.
-- Si sospechas que la clave de Garmin se filtró: bórrala en Garmin Connect (invalida también sus tokens) y crea otra.
+## Security
 
-## Desarrollo
+- Never commit `.env`, your key, `data/`, or `.fit`/`.zip` files. `.gitignore` already excludes them; still check `git status` before committing.
+- Logs never contain tokens, keys or response bodies.
+- If you think the bearer token leaked, generate a new one, update `.env`, restart the service and update the connector in Claude.
+- If you think your Garmin key leaked, delete it in Garmin Connect (this also invalidates its tokens) and create a new one.
+
+## Development
 
 ```bash
 .venv/bin/pip install -e ".[dev]"
 .venv/bin/pytest
 ```
 
-Endpoints usados: [docs/endpoints.md](docs/endpoints.md).
+Endpoints used and what real responses contain: [docs/endpoints.md](docs/endpoints.md).
 
-## Licencia
+## License
 
 MIT

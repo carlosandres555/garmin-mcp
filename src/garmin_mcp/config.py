@@ -1,4 +1,4 @@
-"""Configuración: lee variables de entorno (y .env) sin exponer secretos."""
+"""Configuration: reads environment variables (and .env) without exposing secrets."""
 
 from __future__ import annotations
 
@@ -22,7 +22,7 @@ def _load_env() -> None:
 
 
 def load_garmin_api_key() -> str:
-    """Clave personal de Garmin: variable de entorno o archivo en ~/.config/garmin."""
+    """Garmin personal API key: environment variable or file in ~/.config/garmin."""
     _load_env()
     key = os.environ.get("GARMIN_PERSONAL_API_KEY", "").strip()
     if key:
@@ -30,13 +30,13 @@ def load_garmin_api_key() -> str:
     key_file = Path(os.environ.get("GARMIN_API_KEY_FILE", DEFAULT_KEY_FILE)).expanduser()
     if key_file.is_file():
         if key_file.stat().st_mode & 0o077:
-            raise ConfigError(f"{key_file} es legible por otros usuarios; ejecuta: chmod 600 {key_file}")
+            raise ConfigError(f"{key_file} is readable by other users; run: chmod 600 {key_file}")
         key = key_file.read_text(encoding="utf-8").strip()
         if key:
             return key
     raise ConfigError(
-        "No se encontró la clave de Garmin. Guárdala en "
-        f"{DEFAULT_KEY_FILE} (chmod 600) o en GARMIN_PERSONAL_API_KEY dentro de .env"
+        "Garmin API key not found. Save it to "
+        f"{DEFAULT_KEY_FILE} (chmod 600) or set GARMIN_PERSONAL_API_KEY in .env"
     )
 
 
@@ -54,7 +54,7 @@ class ServerConfig:
         token = os.environ.get("MCP_BEARER_TOKEN", "").strip()
         if len(token) < 32:
             raise ConfigError(
-                "MCP_BEARER_TOKEN falta o es muy corto. Genera uno con: "
+                "MCP_BEARER_TOKEN is missing or too short. Generate one with: "
                 'python3 -c "import secrets; print(secrets.token_urlsafe(32))"'
             )
         host = os.environ.get("PUBLIC_HOSTNAME", "").strip()

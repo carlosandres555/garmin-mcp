@@ -1,8 +1,8 @@
-"""Cliente de la Garmin Connect Personal API.
+"""Garmin Connect Personal API client.
 
-Endpoints tomados del cliente oficial de Garmin (Apache 2.0):
+Endpoints taken from Garmin's official client (Apache 2.0):
 https://github.com/garmin/connect-personal-api-python
-Ver docs/endpoints.md.
+See docs/endpoints.md.
 """
 
 from __future__ import annotations
@@ -22,7 +22,7 @@ import httpx
 
 BASE_URL = os.environ.get("GARMIN_PERSONAL_API_BASE_URL", "https://personal.connectapi.garmin.com").rstrip("/")
 TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
-# Renovar el token cuando le quede menos de 1 hora (dura 24 h, no hay refresh token).
+# Renew the token when less than 1 hour is left (it lasts 24 h; there are no refresh tokens).
 REFRESH_WINDOW_SECONDS = 60 * 60
 
 log = logging.getLogger(__name__)
@@ -30,24 +30,24 @@ log = logging.getLogger(__name__)
 
 class GarminError(RuntimeError):
     def __init__(self, status: int, path: str, detail: str = ""):
-        super().__init__(f"Garmin respondió {status} en {path}" + (f": {detail[:200]}" if detail else ""))
+        super().__init__(f"Garmin returned {status} for {path}" + (f": {detail[:200]}" if detail else ""))
         self.status = status
         self.path = path
 
 
 def _jwt_exp(token: str) -> float:
-    """Lee el claim `exp` del JWT (sin verificar firma: solo para saber cuándo renovar)."""
+    """Read the JWT `exp` claim (signature not verified: only used to know when to renew)."""
     try:
         payload = token.split(".")[1]
         data = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
         return float(data["exp"])
     except (IndexError, KeyError, ValueError, TypeError):
-        # Si no es un JWT legible, asumimos 23 h por seguridad.
+        # If it is not a readable JWT, assume 23 h to be safe.
         return time.time() + 23 * 3600
 
 
 class TokenManager:
-    """Intercambia la clave personal por un access token y lo cachea (memoria + disco 0600)."""
+    """Exchange the personal API key for an access token and cache it (memory + 0600 file)."""
 
     def __init__(self, api_key: str, http: httpx.AsyncClient, cache_file: Path | None = None):
         self._api_key = api_key
@@ -68,7 +68,7 @@ class TokenManager:
                 self._token = data["access_token"]
                 self._expires_at = float(data["expires_at"])
         except (OSError, ValueError, KeyError):
-            log.warning("Cache de token inválido; se ignorará")
+            log.warning("Invalid token cache; ignoring it")
 
     def _save_cache(self) -> None:
         if not self._cache_file:
@@ -88,18 +88,18 @@ class TokenManager:
         async with self._lock:
             if not force and self._token and self._expires_at - time.time() > REFRESH_WINDOW_SECONDS:
                 return self._token
-            log.info("Solicitando nuevo access token a Garmin")
+            log.info("Requesting a new access token from Garmin")
             r = await self._http.post(
                 BASE_URL + TOKEN_PATH,
                 headers={"Accept": "*/*", "Authorization": f"ApiKey {self._api_key}"},
             )
             if r.status_code != 200:
-                # No se loguea el cuerpo completo por si refleja credenciales.
-                raise GarminError(r.status_code, TOKEN_PATH, "no se pudo obtener el token (¿clave expirada?)")
+                # The response body is not included in case it echoes credentials.
+                raise GarminError(r.status_code, TOKEN_PATH, "could not obtain a token (expired or revoked API key?)")
             self._token = r.text.strip()
             self._expires_at = _jwt_exp(self._token)
             self._save_cache()
-            log.info("Token nuevo; expira en %.1f h", (self._expires_at - time.time()) / 3600)
+            log.info("New token; expires in %.1f h", (self._expires_at - time.time()) / 3600)
             return self._token
 
 
@@ -123,9 +123,9 @@ class GarminClient:
                 params=params,
                 headers={"Accept": accept, "Authorization": f"Bearer {token}"},
             )
-            # Un token puede invalidarse antes de su exp: reintenta una vez con uno nuevo.
+            # A token can be invalidated before its exp: retry once with a fresh one.
             if r.status_code == 401 and attempt == 1:
-                log.info("401 de Garmin; renovando token y reintentando")
+                log.info("401 from Garmin; renewing token and retrying")
                 continue
             if r.status_code >= 400:
                 raise GarminError(r.status_code, path, r.text)
@@ -136,7 +136,7 @@ class GarminClient:
         r = await self._request(path, params)
         return r.json() if r.content else None
 
-    # --- Actividades ---
+    # --- Activities ---
     async def search_activities(
         self, *, start: int = 0, limit: int = 20, start_date: str | None = None, end_date: str | None = None,
         activity_type: str | None = None,
@@ -163,7 +163,7 @@ class GarminClient:
         )
         return r.content
 
-    # --- Salud ---
+    # --- Health ---
     async def get_sleep_summaries(self, start: str, end: str) -> Any:
         return await self.get(
             "/sleep-service/sleep/dailySleepSummariesByDate", {"startDate": start, "endDate": end}

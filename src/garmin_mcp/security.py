@@ -1,4 +1,4 @@
-"""Middleware ASGI: rate limiting + bearer token obligatorio, antes de llegar a MCP."""
+"""ASGI middleware: rate limiting + mandatory bearer token, in front of MCP."""
 
 from __future__ import annotations
 
@@ -14,11 +14,11 @@ log = logging.getLogger(__name__)
 
 
 def _client_ip(scope: Scope) -> str:
-    """IP real del cliente detrás del túnel (el servidor solo escucha en 127.0.0.1).
+    """Real client IP behind the tunnel (the server only listens on 127.0.0.1).
 
-    Tailscale Funnel y Cloudflare Tunnel agregan la IP del cliente al FINAL de X-Forwarded-For.
-    Se usa solo ese último valor: los anteriores (o headers como CF-Connecting-IP) los puede
-    inventar el cliente para evadir el límite.
+    Tailscale Funnel and Cloudflare Tunnel append the client IP to the END of X-Forwarded-For.
+    Only that last value is used: earlier values (or headers like CF-Connecting-IP) can be forged
+    by the client to dodge the rate limit.
     """
     headers = dict(scope.get("headers", []))
     if xff := headers.get(b"x-forwarded-for"):
@@ -41,7 +41,7 @@ async def _send_json(send: Send, status: int, body: dict, extra_headers: list[tu
 
 
 class SecurityMiddleware:
-    """Rechaza con 429 si se supera el límite por IP y con 401 si el bearer token no coincide."""
+    """Reject with 429 when the per-IP limit is exceeded and with 401 when the bearer token does not match."""
 
     def __init__(self, app: ASGIApp, *, bearer_token: str, rate_limit_per_minute: int = 60,
                  public_paths: tuple[str, ...] = ("/health",)):
@@ -59,7 +59,7 @@ class SecurityMiddleware:
         if len(q) >= self._limit:
             return True
         q.append(now)
-        if len(self._hits) > 10_000:  # evita crecer sin límite ante un escaneo
+        if len(self._hits) > 10_000:  # avoid unbounded growth during a scan
             self._hits = defaultdict(deque, {k: v for k, v in self._hits.items() if v})
         return False
 
@@ -70,7 +70,7 @@ class SecurityMiddleware:
 
         ip = _client_ip(scope)
         if self._rate_limited(ip):
-            log.warning("Rate limit excedido (ip=%s)", ip)
+            log.warning("Rate limit exceeded (ip=%s)", ip)
             await _send_json(send, 429, {"error": "too_many_requests"}, [(b"retry-after", b"60")])
             return
 
@@ -84,8 +84,8 @@ class SecurityMiddleware:
                 auth = value
                 break
         if not secrets.compare_digest(auth, self._expected):
-            # Nunca se loguea el header recibido.
-            log.warning("Request sin token válido rechazado (ip=%s path=%s)", ip, scope["path"])
+            # The received header is never logged.
+            log.warning("Rejected request without a valid token (ip=%s path=%s)", ip, scope["path"])
             await _send_json(send, 401, {"error": "unauthorized"}, [(b"www-authenticate", b"Bearer")])
             return
 

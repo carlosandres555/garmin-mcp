@@ -21,11 +21,11 @@ async def _post(app, headers):
                             json={"jsonrpc": "2.0", "id": 1, "method": "tools/list"})
 
 
-async def test_sin_token_401(app):
+async def test_no_token_401(app):
     assert (await _post(app, {})).status_code == 401
 
 
-async def test_token_incorrecto_401(app):
+async def test_wrong_token_401(app):
     assert (await _post(app, {"authorization": "Bearer nope"})).status_code == 401
 
 
@@ -34,13 +34,13 @@ async def test_rate_limit_429(app):
     assert codes[:5] == [401] * 5 and codes[5:] == [429, 429]
 
 
-async def test_health_sin_token(app):
+async def test_health_without_token(app):
     transport = httpx.ASGITransport(app=app)
     async with httpx.AsyncClient(transport=transport, base_url="http://127.0.0.1") as c:
         assert (await c.get("/health")).status_code == 200
 
 
-async def test_rate_limit_por_ip_de_xff_no_falsificable(app):
-    # El cliente inventa una IP al inicio de XFF; el proxy agrega la real al final.
+async def test_rate_limit_uses_unforgeable_xff_ip(app):
+    # The client forges an IP at the start of XFF; the proxy appends the real one at the end.
     codes = [(await _post(app, {"x-forwarded-for": f"9.9.9.{i}, 5.6.7.8"})).status_code for i in range(7)]
     assert codes[5:] == [429, 429]

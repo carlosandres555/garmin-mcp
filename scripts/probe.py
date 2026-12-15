@@ -1,7 +1,7 @@
-"""Fase 1: valida la clave, obtiene token y guarda respuestas reales en data/probe/ (gitignored).
+"""Validate your API key, get a token and save real responses to data/probe/ (git-ignored).
 
-Uso:  .venv/bin/python scripts/probe.py
-Imprime solo la ESTRUCTURA (nombres de campos y tipos), no tus valores.
+Usage:  .venv/bin/python scripts/probe.py
+Prints only the STRUCTURE (field names and types), never your values.
 """
 
 import asyncio
@@ -35,7 +35,7 @@ async def main():
     c = GarminClient(load_garmin_api_key(), cache_file=DEFAULT_STATE_DIR / "token.json")
     try:
         await c.tokens.get()
-        print(f"✓ Token OK, expira en {(c.tokens.expires_at - time.time()) / 3600:.1f} h\n")
+        print(f"✓ Token OK, expires in {(c.tokens.expires_at - time.time()) / 3600:.1f} h\n")
         today = date.today()
         week = (today - timedelta(days=6)).isoformat()
         calls = {
@@ -72,10 +72,10 @@ async def main():
             except GarminError as e:
                 print(f"✗ activity file: {e}")
         else:
-            print("(no hay actividades en los últimos 30 días)")
-        print("\n=== Estructura (sin valores) ===")
+            print("(no activities in the last 30 days)")
+        print("\n=== Structure (no values) ===")
         print(json.dumps({k: shape(v) for k, v in results.items()}, indent=1)[:15000])
-        print(f"\nRespuestas completas guardadas en {OUT} (no se suben a git).")
+        print(f"\nFull responses saved to {OUT} (git-ignored).")
     finally:
         await c.aclose()
 

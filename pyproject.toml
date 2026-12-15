@@ -1,7 +1,7 @@
 [project]
 name = "garmin-mcp"
 version = "0.1.0"
-description = "Servidor MCP self-hosted para leer tus propios datos de Garmin Connect (Personal API) desde Claude"
+description = "Self-hosted MCP server that lets Claude read your own Garmin Connect data (Personal API)"
 readme = "README.md"
 requires-python = ">=3.12"
 license = "MIT"

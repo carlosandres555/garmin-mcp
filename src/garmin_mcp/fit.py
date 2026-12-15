@@ -1,7 +1,7 @@
-"""Parseo del archivo FIT original (dentro del ZIP que entrega Garmin).
+"""Parsing of the original FIT file (inside the ZIP Garmin returns).
 
-Extrae, en una sola pasada: vueltas (laps), tiempo en zonas de la sesión y series temporales.
-No se exportan coordenadas GPS.
+Extracts in a single pass: laps, session time in HR zones, and time series.
+GPS coordinates are never exported.
 """
 
 from __future__ import annotations
@@ -13,7 +13,7 @@ from typing import Any
 
 import fitdecode
 
-# Campos estándar del mensaje `record` del SDK FIT -> nombre de salida.
+# Standard fields of the FIT SDK `record` message -> output name.
 _RECORD_FIELDS = {
     "heart_rate": "hr",
     "enhanced_speed": "speed_mps",
@@ -31,7 +31,7 @@ def _fit_bytes(blob: bytes) -> bytes:
         with zipfile.ZipFile(io.BytesIO(blob)) as z:
             names = [n for n in z.namelist() if n.lower().endswith(".fit")]
             if not names:
-                raise ValueError("El ZIP no contiene un archivo .fit")
+                raise ValueError("The ZIP does not contain a .fit file")
             return z.read(names[0])
     return blob
 
@@ -52,7 +52,7 @@ def _v(frame: fitdecode.FitDataMessage, name: str) -> Any:
 
 
 def _spm(frame: fitdecode.FitDataMessage, base: str, frac: str) -> float | None:
-    """Cadencia de carrera en pasos/min (FIT la guarda en ciclos/min por pierna)."""
+    """Running cadence in steps/min (FIT stores cycles/min per leg)."""
     c = _v(frame, base)
     if not isinstance(c, (int, float)):
         return None
@@ -89,7 +89,7 @@ def _zones(f: fitdecode.FitDataMessage) -> dict[str, Any] | None:
     bounds = _v(f, "hr_zone_high_boundary")
     if not times or not bounds:
         return None
-    # Convención FIT: zona 0 = por debajo de bounds[0]; zona i = (bounds[i-1], bounds[i]].
+    # FIT convention: zone 0 = below bounds[0]; zone i = (bounds[i-1], bounds[i]].
     zones = []
     for i, secs in enumerate(times):
         if secs is None:
@@ -107,7 +107,7 @@ def _zones(f: fitdecode.FitDataMessage) -> dict[str, Any] | None:
 
 
 def parse_fit(blob: bytes, every_seconds: int | None = None) -> dict[str, Any]:
-    """Devuelve laps, zonas de la sesión y (si every_seconds) series submuestreadas."""
+    """Return laps, session HR zones and (if every_seconds) downsampled time series."""
     laps: list[dict[str, Any]] = []
     zones: dict[str, Any] | None = None
     points: list[dict[str, Any]] = []
@@ -145,9 +145,9 @@ def parse_fit(blob: bytes, every_seconds: int | None = None) -> dict[str, Any]:
         out["streams"] = {
             "start_utc": t0.isoformat() if t0 else None,
             "every_seconds": every_seconds,
-            "fields": {"t": "segundos desde el inicio", "hr": "lpm", "speed_mps": "m/s", "pace": "min/km",
-                       "cadence": "FIT crudo (carrera: ciclos/min por pierna, x2 = pasos/min)", "alt_m": "m",
-                       "dist_m": "m acumulados", "power_w": "W"},
+            "fields": {"t": "seconds since start", "hr": "bpm", "speed_mps": "m/s", "pace": "min/km",
+                       "cadence": "raw FIT (running: cycles/min per leg, x2 = steps/min)", "alt_m": "m",
+                       "dist_m": "cumulative m", "power_w": "W"},
             "points": points,
         }
     return out

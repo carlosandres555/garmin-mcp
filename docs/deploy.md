@@ -1,73 +1,81 @@
-# Despliegue en macOS: túnel, arranque automático y conector en Claude
+# Deployment on macOS: tunnel, auto-start and Claude connector
 
-Probado en un Mac mini con Apple Silicon. El servidor solo escucha en `127.0.0.1`; Tailscale Funnel lo publica por HTTPS.
+Tested on an Apple Silicon Mac mini. The server only listens on `127.0.0.1`; Tailscale Funnel publishes it over HTTPS.
 
-## 1. Que el equipo no se suspenda
+## 1. Keep the machine awake
 
 ```bash
-sudo pmset -a sleep 0 disksleep 0 autorestart 1   # autorestart: se enciende solo tras un corte de luz
+sudo pmset -a sleep 0 disksleep 0 autorestart 1   # autorestart: power back on after an outage
 ```
 
-> **FileVault:** si está activado, después de reiniciar el Mac espera la contraseña antes de arrancar cualquier servicio.
-> Para reinicios planeados usa `sudo fdesetup authrestart`. Tras un corte de luz tendrás que desbloquearlo a mano una vez.
+> **FileVault:** if it is on, after a reboot the Mac waits for your password before any service starts.
+> Use `sudo fdesetup authrestart` for planned reboots. After a power outage you will need to unlock it once by hand.
 
-## 2. Tailscale Funnel: URL pública fija, gratis y sin dominio
+## 2. Tailscale Funnel: stable public URL, free, no domain needed
 
-Funciona detrás de CGNAT y sin abrir puertos.
+Works behind CGNAT and needs no open ports.
 
 ```bash
 brew install tailscale
-sudo brew services start tailscale     # daemon del sistema, sobrevive a reinicios
-sudo tailscale up                      # abre el link e inicia sesión
-sudo tailscale funnel --bg 8765        # la 1.ª vez pide activar HTTPS/Funnel en tu cuenta: aprueba y repite
-tailscale funnel status                # muestra tu URL: https://<equipo>.<tailnet>.ts.net
+sudo brew services start tailscale     # system daemon, survives reboots
+sudo tailscale up                      # open the link and sign in
+sudo tailscale funnel --bg 8765        # the first time it asks you to enable HTTPS/Funnel: approve and rerun
+tailscale funnel status                # shows your URL: https://<machine>.<tailnet>.ts.net
 ```
 
-Pon el hostname sin `https://` en `.env`:
+Put the hostname, without `https://`, in `.env`:
 
 ```
-PUBLIC_HOSTNAME=<equipo>.<tailnet>.ts.net
+PUBLIC_HOSTNAME=<machine>.<tailnet>.ts.net
 ```
 
-Si no coincide, el servidor rechaza las peticiones que llegan por el túnel con `421`.
+If it does not match, the server rejects requests that arrive through the tunnel with `421`.
 
-> **Alternativa:** Cloudflare Tunnel si tienes un dominio propio en Cloudflare. Apunta el túnel a `http://127.0.0.1:8765`; el resto es igual.
+> **Alternative:** Cloudflare Tunnel, if you own a domain on Cloudflare. Point the tunnel at `http://127.0.0.1:8765`; everything else is the same.
 
-## 3. Arranque automático (launchd)
+## 3. Auto-start (launchd)
 
 ```bash
 sudo ./deploy/install-launchd.sh
 ```
 
-Instala un LaunchDaemon que:
-- arranca al encender el equipo, sin iniciar sesión;
-- corre con tu usuario, no como root;
-- se reinicia solo si el proceso muere.
+This installs a LaunchDaemon that:
+- starts at boot, without anyone logging in;
+- runs as your user, not root;
+- restarts the process automatically if it dies.
 
-Logs: `~/Library/Logs/garmin-mcp.log`. Desinstalar: `sudo ./deploy/install-launchd.sh --uninstall`.
+Logs: `~/Library/Logs/garmin-mcp.log`. Uninstall: `sudo ./deploy/install-launchd.sh --uninstall`.
 
-Si cambias el código o el `.env`, reinicia el servicio:
+After changing the code or `.env`, restart the service:
 
 ```bash
 sudo launchctl kickstart -k system/com.garmin-mcp.server
 ```
 
-## 4. Verificar desde fuera
+## 4. Verify from outside
 
 ```bash
-curl -s https://<tu-hostname>/health                                   # {"status":"ok"}
-curl -s -o /dev/null -w "%{http_code}\n" -X POST https://<tu-hostname>/mcp   # 401
+curl -s https://<your-hostname>/health                                      # {"status":"ok"}
+curl -s -o /dev/null -w "%{http_code}\n" -X POST https://<your-hostname>/mcp  # 401
 ```
 
-## 5. Conectarlo en Claude
+## 5. Connect it to Claude
 
-En claude.ai: **Configuración → Conectores → Añadir conector personalizado**.
+In claude.ai, open **Settings → Connectors → Add custom connector**:
 
-- **URL:** `https://<tu-hostname>/mcp`
-- **Request headers:** `Authorization` = `Bearer <MCP_BEARER_TOKEN de tu .env>`
+- **Server URL:** `https://<your-hostname>/mcp`
+- **Sign-in method:** API key, detected automatically. Paste your `MCP_BEARER_TOKEN`, **without** the `Bearer ` prefix, and leave **Send as** set to `Authorization: Bearer`.
 
-Luego actívalo en un chat y pregunta: *"¿Cómo salió mi último trote?"*. El conector queda en tu cuenta, así que también funciona desde la app móvil.
+To copy the token without printing it:
 
-## Qué esperar en los logs
+```bash
+grep ^MCP_BEARER_TOKEN .env | cut -d= -f2 | tr -d '\n' | pbcopy
+```
 
-Minutos después de activar Funnel verás requests rechazados (`401`) a rutas como `/graphql` o `/api`. Son bots que escanean todo certificado HTTPS nuevo, y es normal: sin el bearer token no pueden leer nada.
+Then enable the connector in a chat and ask: *"How did my last run go?"*. The connector belongs to your account, so it also works in the mobile app.
+
+## What to expect in the logs
+
+A few minutes after enabling Funnel you will see rejected (`401`) requests to paths like `/graphql` or `/api`. These are bots that scan every new HTTPS certificate. This is normal: without the bearer token they cannot read anything.
+
+You will also see one `401` to `/.well-known/oauth-authorization-server` when you add the connector. That is Claude checking for OAuth before falling back to the API key.

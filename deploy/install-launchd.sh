@@ -1,14 +1,14 @@
 #!/bin/bash
-# Instala garmin-mcp como LaunchDaemon de macOS: arranca al encender el equipo (sin iniciar sesión),
-# corre con TU usuario (no root) y se reinicia solo si se cae.
-# Uso: sudo ./deploy/install-launchd.sh        Desinstalar: sudo ./deploy/install-launchd.sh --uninstall
+# Installs garmin-mcp as a macOS LaunchDaemon: starts at boot (no login needed),
+# runs as YOUR user (not root) and restarts automatically if it dies.
+# Usage: sudo ./deploy/install-launchd.sh        Uninstall: sudo ./deploy/install-launchd.sh --uninstall
 set -euo pipefail
 
 LABEL="com.garmin-mcp.server"
 PLIST="/Library/LaunchDaemons/${LABEL}.plist"
 
-if [[ $EUID -ne 0 ]]; then echo "Ejecuta con sudo"; exit 1; fi
-RUN_USER="${SUDO_USER:?Ejecuta con sudo desde tu usuario, no como root directo}"
+if [[ $EUID -ne 0 ]]; then echo "Run with sudo"; exit 1; fi
+RUN_USER="${SUDO_USER:?Run with sudo from your own user, not directly as root}"
 RUN_HOME=$(dscl . -read "/Users/$RUN_USER" NFSHomeDirectory | awk '{print $2}')
 REPO="$(cd "$(dirname "$0")/.." && pwd)"
 BIN="$REPO/.venv/bin/garmin-mcp"
@@ -16,11 +16,11 @@ LOG="$RUN_HOME/Library/Logs/garmin-mcp.log"
 
 if [[ "${1:-}" == "--uninstall" ]]; then
   launchctl bootout system "$PLIST" 2>/dev/null || true
-  rm -f "$PLIST"; echo "Desinstalado."; exit 0
+  rm -f "$PLIST"; echo "Uninstalled."; exit 0
 fi
 
-[[ -x "$BIN" ]] || { echo "No existe $BIN. Instala primero: python3 -m venv .venv && .venv/bin/pip install -e ."; exit 1; }
-[[ -f "$REPO/.env" ]] || { echo "Falta $REPO/.env (copia .env.example)"; exit 1; }
+[[ -x "$BIN" ]] || { echo "$BIN not found. Install first: python3 -m venv .venv && .venv/bin/pip install -e ."; exit 1; }
+[[ -f "$REPO/.env" ]] || { echo "Missing $REPO/.env (copy .env.example)"; exit 1; }
 
 cat > "$PLIST" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -47,7 +47,7 @@ launchctl bootout system "$PLIST" 2>/dev/null || true
 launchctl bootstrap system "$PLIST"
 sleep 3
 if curl -fsS "http://127.0.0.1:$(grep -E '^MCP_PORT=' "$REPO/.env" | cut -d= -f2 || echo 8765)/health" >/dev/null; then
-  echo "✓ garmin-mcp corriendo. Logs: $LOG"
+  echo "✓ garmin-mcp is running. Logs: $LOG"
 else
-  echo "✗ No responde todavía. Revisa: tail -50 $LOG"
+  echo "✗ Not responding yet. Check: tail -50 $LOG"
 fi

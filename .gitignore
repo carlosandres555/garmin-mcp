@@ -1,10 +1,10 @@
-# Secretos: NUNCA al repo
+# Secrets: NEVER commit
 .env
 *.key
 connect-personal-api-key
 *token*.json
 
-# Datos personales de Garmin
+# Personal Garmin data
 data/
 *.fit
 *.zip

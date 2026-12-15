@@ -1,4 +1,4 @@
-"""Servidor MCP (streamable-http) con tools de solo lectura sobre Garmin Connect."""
+"""MCP server (streamable-http) exposing read-only Garmin Connect tools."""
 
 from __future__ import annotations
 
@@ -26,17 +26,17 @@ log = logging.getLogger("garmin_mcp")
 mcp = MCPServer(
     name="garmin",
     instructions=(
-        "Acceso de solo lectura a los datos de Garmin Connect del dueño de este servidor. "
-        "Fechas en formato YYYY-MM-DD, hora local del usuario. Distancias en metros, "
-        "duraciones en segundos, velocidades en m/s salvo que el campo diga otra cosa. "
-        "Para analizar una sesión: list_activities para encontrar el id, luego get_activity."
+        "Read-only access to the Garmin Connect data of this server's owner. "
+        "Dates are YYYY-MM-DD in the user's local time. Distances in meters, durations in seconds, "
+        "speeds in m/s unless the field name says otherwise; paces are min/km. "
+        "To analyze a session: call list_activities to find its id, then get_activity."
     ),
 )
 READ_ONLY = ToolAnnotations(readOnlyHint=True, openWorldHint=False)
 
 
 def tool(fn):
-    """Registra una tool de solo lectura; los errores previstos llegan a Claude con su motivo."""
+    """Register a read-only tool; expected errors reach Claude with their reason."""
 
     @functools.wraps(fn)
     async def wrapper(*args, **kwargs):
@@ -61,9 +61,9 @@ def _range(start_date: str | None, end_date: str | None, default_days: int) -> t
     end = date.fromisoformat(end_date) if end_date else date.today()
     start = date.fromisoformat(start_date) if start_date else end - timedelta(days=default_days - 1)
     if start > end:
-        raise ValueError("start_date debe ser anterior o igual a end_date")
+        raise ValueError("start_date must be on or before end_date")
     if (end - start).days > 92:
-        raise ValueError("Rango máximo: 93 días por consulta")
+        raise ValueError("Maximum range is 93 days per request")
     return start.isoformat(), end.isoformat()
 
 
@@ -71,10 +71,10 @@ def _range(start_date: str | None, end_date: str | None, default_days: int) -> t
 async def list_activities(
     start_date: str | None = None, end_date: str | None = None, limit: int = 20, activity_type: str | None = None
 ) -> dict[str, Any]:
-    """Lista actividades (id, fecha, tipo, distancia, duración, ritmo, FC media/máx).
+    """List activities (id, date, type, distance, duration, pace, avg/max HR, time in HR zones).
 
-    start_date/end_date: YYYY-MM-DD (por defecto, últimos 14 días).
-    activity_type: filtro opcional, p.ej. "running".
+    start_date/end_date: YYYY-MM-DD (default: last 14 days).
+    activity_type: optional filter, e.g. "running".
     """
     start, end = _range(start_date, end_date, 14)
     data = await client().search_activities(
@@ -88,9 +88,9 @@ async def list_activities(
 
 @tool
 async def get_activity(activity_id: int) -> dict[str, Any]:
-    """Análisis completo de una sesión: resumen (ritmo, FC, cadencia, potencia, dinámica de carrera,
-    training effect), resumen de intervalos (activo/recuperación), vueltas una por una con su paso del
-    workout, tiempo en cada zona de FC y el workout planificado si lo hubo."""
+    """Full analysis of one session: summary (pace, HR, cadence, power, running dynamics, training
+    effect), interval summary (active/recovery), every lap with its workout step, time in each HR zone,
+    and the planned workout if there was one."""
     detail, blob, workouts = await asyncio.gather(
         client().get_activity(activity_id),
         client().download_activity(activity_id),
@@ -103,16 +103,16 @@ async def get_activity(activity_id: int) -> dict[str, Any]:
     if not isinstance(blob, BaseException):
         try:
             fit = await asyncio.to_thread(parse_fit, blob)
-        except Exception:  # FIT corrupto o de formato inesperado: seguimos sin vueltas/zonas
-            log.warning("No se pudo parsear el FIT de la actividad %s", activity_id)
+        except Exception:  # corrupt or unexpected FIT: continue without laps/zones
+            log.warning("Could not parse the FIT file of activity %s", activity_id)
     return build_activity(detail, fit, None if isinstance(workouts, BaseException) else workouts)
 
 
 @tool
 async def get_activity_streams(activity_id: int, every_seconds: int = 10) -> dict[str, Any]:
-    """Series temporales del archivo FIT original: FC, velocidad/ritmo, cadencia, altitud, distancia, potencia.
+    """Time series from the original FIT file: HR, speed/pace, cadence, altitude, distance, power.
 
-    every_seconds: resolución del muestreo (5–120, por defecto 10) para no generar respuestas enormes.
+    every_seconds: sampling interval (5-120, default 10) to keep responses small.
     """
     blob = await client().download_activity(activity_id)
     parsed = await asyncio.to_thread(parse_fit, blob, max(5, min(every_seconds, 120)))
@@ -121,7 +121,7 @@ async def get_activity_streams(activity_id: int, every_seconds: int = 10) -> dic
 
 @tool
 async def get_sleep(start_date: str | None = None, end_date: str | None = None) -> dict[str, Any]:
-    """Resumen de sueño por noche (por defecto, últimos 7 días)."""
+    """Sleep summary per night (default: last 7 days)."""
     start, end = _range(start_date, end_date, 7)
     if start == end:
         return {"date": start, "sleep": compact(await client().get_daily_sleep(start))}
@@ -130,22 +130,22 @@ async def get_sleep(start_date: str | None = None, end_date: str | None = None) 
 
 @tool
 async def get_hrv(start_date: str | None = None, end_date: str | None = None) -> dict[str, Any]:
-    """HRV nocturna por día (por defecto, últimos 7 días)."""
+    """Overnight HRV per day (default: last 7 days)."""
     start, end = _range(start_date, end_date, 7)
     return {"start_date": start, "end_date": end, "hrv": compact(await client().get_hrv_summaries(start, end))}
 
 
 @tool
 async def get_daily_summary(start_date: str | None = None, end_date: str | None = None) -> dict[str, Any]:
-    """FC (mín/máx/reposo), pasos, calorías, minutos de intensidad, estrés, Body Battery y respiración
-    por día (por defecto, últimos 7 días)."""
+    """Daily HR (min/max/resting), steps, calories, intensity minutes, stress, Body Battery and
+    respiration (default: last 7 days)."""
     start, end = _range(start_date, end_date, 7)
     return {"start_date": start, "end_date": end, "daily": compact(await client().get_daily_summaries(start, end))}
 
 
 @tool
 async def get_user_zones() -> dict[str, Any]:
-    """Zonas de frecuencia cardiaca configuradas y su método de cálculo."""
+    """Configured heart rate zones and how they are calculated."""
     return {"heart_rate_zones": compact(await client().get_heart_rate_zones())}
 
 
@@ -175,11 +175,11 @@ def build_app(cfg: ServerConfig):
 
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
-    logging.getLogger("httpx").setLevel(logging.WARNING)  # no loguear URLs/headers de cada request
+    logging.getLogger("httpx").setLevel(logging.WARNING)  # do not log per-request URLs/headers
     cfg = ServerConfig.from_env()
-    load_garmin_api_key()  # falla rápido si no hay clave
-    log.info("Escuchando en 127.0.0.1:%d/mcp (host público: %s)", cfg.port, cfg.public_hostname or "ninguno")
-    # Solo localhost: el único acceso externo es a través del túnel.
+    load_garmin_api_key()  # fail fast if the key is missing
+    log.info("Listening on 127.0.0.1:%d/mcp (public host: %s)", cfg.port, cfg.public_hostname or "none")
+    # Localhost only: the tunnel is the only way in from outside.
     uvicorn.run(build_app(cfg), host="127.0.0.1", port=cfg.port, proxy_headers=False, access_log=False)
 
 

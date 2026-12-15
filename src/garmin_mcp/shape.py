@@ -1,7 +1,7 @@
-"""Da forma compacta a las respuestas de Garmin para que ocupen poco contexto en Claude.
+"""Compact shaping of Garmin responses so they use little of Claude's context.
 
-Nombres de campo confirmados contra respuestas reales con `scripts/probe.py`.
-Se eliminan datos innecesarios y sensibles: coordenadas GPS, nombre, foto de perfil, IDs de usuario.
+Field names confirmed against real responses with `scripts/probe.py`.
+Unneeded and sensitive data is removed: GPS coordinates, name, profile picture, user IDs.
 """
 
 from __future__ import annotations
@@ -18,7 +18,7 @@ _SENSITIVE = re.compile(
 
 
 def compact(value: Any) -> Any:
-    """Quita None, strings/listas/dicts vacíos y campos sensibles, recursivamente."""
+    """Recursively drop None, empty strings/lists/dicts and sensitive fields."""
     if isinstance(value, dict):
         out = {k: compact(v) for k, v in value.items() if not _SENSITIVE.search(k)}
         return {k: v for k, v in out.items() if v not in (None, "", [], {})}
@@ -36,7 +36,7 @@ def _type(t: Any) -> Any:
 
 
 def summarize_activity(a: dict[str, Any]) -> dict[str, Any]:
-    """Fila de la lista de actividades."""
+    """One row of the activity list."""
     zones = {f"z{i}": round(a[f"hrTimeInZone_{i}"]) for i in range(1, 6) if a.get(f"hrTimeInZone_{i}") is not None}
     summary = compact({
         "id": a.get("activityId"),
@@ -135,7 +135,7 @@ def _workout(w: dict[str, Any]) -> dict[str, Any]:
 
 
 def build_activity(detail: dict[str, Any], fit: dict[str, Any] | None, workouts: Any) -> dict[str, Any]:
-    """Equivalente a las capturas de Garmin Connect: resumen, intervalos/vueltas y tiempo en zonas."""
+    """What the Garmin Connect screens show: summary, intervals/laps and time in zones."""
     s = detail.get("summaryDTO") or {}
     out: dict[str, Any] = compact({
         "id": detail.get("activityId"),
@@ -152,5 +152,5 @@ def build_activity(detail: dict[str, Any], fit: dict[str, Any] | None, workouts:
         out["laps"] = fit.get("laps")
     if isinstance(workouts, list) and workouts:
         out["planned_workout"] = [_workout(w) for w in workouts]
-        out["note"] = "laps[].workout_step corresponde a planned_workout[].steps[].step"
+        out["note"] = "laps[].workout_step matches planned_workout[].steps[].step"
     return compact(out)
