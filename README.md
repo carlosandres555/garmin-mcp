@@ -1,6 +1,7 @@
 # garmin-mcp
 
 [![tests](https://github.com/carlosandres555/garmin-mcp/actions/workflows/tests.yml/badge.svg)](https://github.com/carlosandres555/garmin-mcp/actions/workflows/tests.yml)
+[![garmin-mcp MCP server](https://glama.ai/mcp/servers/carlosandres555/garmin-mcp/badges/score.svg)](https://glama.ai/mcp/servers/carlosandres555/garmin-mcp)
 
 A **self-hosted** MCP server that gives Claude (web, desktop and mobile) **read-only** access to **your own** Garmin Connect data through the official [Garmin Connect Personal API](https://developer.garmin.com/gc-developer-program/personal/personal-api).
 
@@ -114,6 +115,10 @@ See [docs/deploy.md](docs/deploy.md). It covers:
 - Logs never contain tokens, keys or response bodies.
 - If you think the bearer token leaked, generate a new one, update `.env`, restart the service and update the connector in Claude.
 - If you think your Garmin key leaked, delete it in Garmin Connect (this also invalidates its tokens) and create a new one.
+
+## Glama
+
+garmin-mcp is listed on [Glama](https://glama.ai/mcp/servers/carlosandres555/garmin-mcp), where you can browse its tools and check its quality score before installing.
 
 ## Development
 
