@@ -109,7 +109,21 @@ See [docs/deploy.md](docs/deploy.md). It covers:
 - Auto-start with `launchd`.
 - Adding a custom connector in Claude with URL `https://<your-hostname>/mcp` and your bearer token as the API key.
 
+### 6. Optional: web dashboard
+
+A responsive dashboard (UI in Spanish) with today's recovery signals, easy-pace progress, weekly and monthly volume, HR zones, run details with laps, and a race plan. It is off by default. To enable it, set in `.env`:
+
+```bash
+DASHBOARD_PASSWORD=...          # 12+ characters, different from MCP_BEARER_TOKEN
+DASHBOARD_RACE_DATE=YYYY-MM-DD  # optional
+DASHBOARD_RACE_KM=21            # optional: 10, 21 or 42
+```
+
+Restart the server and open `https://<your-hostname>/dashboard/`. Data is refreshed from Garmin when you open the page and it is older than 15 minutes; the last good copy is kept in `~/.config/garmin-mcp/dashboard.json`.
+
 ## Security
+
+- The dashboard is on the same public hostname as the MCP server. It has its own password, a signed `HttpOnly` session cookie (30 days) and a limit on wrong passwords. Changing the password signs every device out.
 
 - Never commit `.env`, your key, `data/`, or `.fit`/`.zip` files. `.gitignore` already excludes them; still check `git status` before committing.
 - Logs never contain tokens, keys or response bodies.

@@ -181,5 +181,8 @@ class GarminClient:
     async def get_heart_rate_zones(self) -> Any:
         return await self.get("/biometric-service/heartRateZones/v2")
 
+    async def get_vo2max(self, start: str, end: str) -> Any:
+        return await self.get(f"/metrics-service/metrics/maxmet/daily/{start}/{end}")
+
     async def get_profile_settings(self) -> Any:
         return await self.get("/userprofile-service/userprofile/settings")

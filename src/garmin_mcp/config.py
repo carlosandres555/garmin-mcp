@@ -2,11 +2,15 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass, field
+from datetime import date
 from pathlib import Path
 
 from dotenv import load_dotenv
+
+log = logging.getLogger(__name__)
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 DEFAULT_KEY_FILE = Path("~/.config/garmin/connect-personal-api-key").expanduser()
@@ -40,6 +44,26 @@ def load_garmin_api_key() -> str:
     )
 
 
+def _dashboard() -> dict:
+    """Optional dashboard settings. A mistake here disables that part, never the MCP server."""
+    out: dict = {}
+    password = os.environ.get("DASHBOARD_PASSWORD", "").strip()
+    if len(password) >= 12:
+        out["dashboard_password"] = password
+    elif password:
+        log.error("DASHBOARD_PASSWORD must have at least 12 characters; the dashboard is disabled")
+    if race := os.environ.get("DASHBOARD_RACE_DATE", "").strip():
+        try:
+            out["race_date"] = date.fromisoformat(race).isoformat()
+        except ValueError:
+            log.error("DASHBOARD_RACE_DATE must be YYYY-MM-DD; ignoring it")
+    if (km := os.environ.get("DASHBOARD_RACE_KM", "").strip()) in ("10", "21", "42"):
+        out["race_km"] = int(km)
+    elif km:
+        log.error("DASHBOARD_RACE_KM must be 10, 21 or 42; ignoring it")
+    return out
+
+
 @dataclass(frozen=True)
 class ServerConfig:
     bearer_token: str = field(repr=False)
@@ -47,6 +71,9 @@ class ServerConfig:
     public_hostname: str | None
     rate_limit_per_minute: int
     state_dir: Path
+    dashboard_password: str | None = field(default=None, repr=False)
+    race_date: str | None = None
+    race_km: int = 21
 
     @classmethod
     def from_env(cls) -> ServerConfig:
@@ -65,4 +92,5 @@ class ServerConfig:
             public_hostname=host,
             rate_limit_per_minute=int(os.environ.get("RATE_LIMIT_PER_MINUTE", "60")),
             state_dir=Path(os.environ.get("GARMIN_MCP_STATE_DIR", DEFAULT_STATE_DIR)).expanduser(),
+            **_dashboard(),
         )

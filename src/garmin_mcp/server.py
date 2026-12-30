@@ -154,6 +154,7 @@ async def health(_: Request) -> JSONResponse:
 
 
 def build_app(cfg: ServerConfig):
+    from .dashboard import PATHS, Dashboard
     from .security import SecurityMiddleware
 
     hosts = ["127.0.0.1:*", "localhost:*", "[::1]:*"]
@@ -170,7 +171,14 @@ def build_app(cfg: ServerConfig):
         ),
     )
     app.add_route("/health", health, methods=["GET"])
-    return SecurityMiddleware(app, bearer_token=cfg.bearer_token, rate_limit_per_minute=cfg.rate_limit_per_minute)
+    public_paths = ("/health",)
+    if cfg.dashboard_password:  # these paths check their own password and session cookie
+        dashboard = Dashboard(cfg, client)
+        for path in PATHS:
+            app.add_route(path, dashboard.handle, methods=["GET", "POST"])
+        public_paths += PATHS
+    return SecurityMiddleware(app, bearer_token=cfg.bearer_token, rate_limit_per_minute=cfg.rate_limit_per_minute,
+                              public_paths=public_paths)
 
 
 def main() -> None:
